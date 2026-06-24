@@ -1,4 +1,6 @@
 use std::ptr;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
 use tray_icon::{
     menu::{Menu, MenuEvent, MenuItem},
     Icon, TrayIconBuilder,
@@ -7,10 +9,15 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, GetSystemMetrics, IDC_ARROW,
-    LoadCursorW, MSG, PostQuitMessage, RegisterClassExW, SM_CXSCREEN, SM_CYSCREEN, SW_SHOW,
-    ShowWindow, TranslateMessage, WNDCLASSEXW, WM_DESTROY, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    LoadCursorW, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SM_CXSCREEN, SM_CYSCREEN,
+    SW_SHOW, ShowWindow, TranslateMessage, WNDCLASSEXW, WM_APP, WM_DESTROY, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
+
+use crate::config::{Config, config_path};
+
+// WM_APP + 1: config file changed, re-render
+const WM_CONFIG_CHANGED: u32 = WM_APP + 1;
 
 pub unsafe fn run() {
     unsafe {
@@ -51,8 +58,41 @@ pub unsafe fn run() {
             ptr::null(),
         );
 
-        crate::renderer::render(hwnd, width, height);
+        let cfg = Arc::new(Mutex::new(Config::load()));
+        {
+            let cfg = cfg.lock().unwrap();
+            crate::renderer::render(hwnd, width, height, &cfg);
+        }
         ShowWindow(hwnd, SW_SHOW);
+
+        // Hot-reload watcher thread
+        {
+            let cfg = Arc::clone(&cfg);
+            std::thread::spawn(move || {
+                let path = config_path();
+                let mut last_modified = std::fs::metadata(&path)
+                    .and_then(|m| m.modified())
+                    .unwrap_or(SystemTime::UNIX_EPOCH);
+
+                loop {
+                    std::thread::sleep(Duration::from_millis(500));
+                    let modified = std::fs::metadata(&path)
+                        .and_then(|m| m.modified())
+                        .unwrap_or(SystemTime::UNIX_EPOCH);
+                    if modified != last_modified {
+                        last_modified = modified;
+                        if let Ok(new_cfg) = std::fs::read_to_string(&path)
+                            .ok()
+                            .and_then(|s| toml::from_str::<Config>(&s).ok())
+                            .ok_or(())
+                        {
+                            *cfg.lock().unwrap() = new_cfg;
+                            PostMessageW(hwnd, WM_CONFIG_CHANGED, 0, 0);
+                        }
+                    }
+                }
+            });
+        }
 
         let quit_item = MenuItem::new("Quit", true, None);
         let menu = Menu::new();
@@ -69,6 +109,12 @@ pub unsafe fn run() {
         while GetMessageW(&mut msg, 0, 0, 0) > 0 {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
+
+            if msg.message == WM_CONFIG_CHANGED {
+                let cfg = cfg.lock().unwrap();
+                crate::renderer::render(hwnd, width, height, &cfg);
+            }
+
             if let Ok(event) = MenuEvent::receiver().try_recv() {
                 if event.id == quit_item.id() {
                     PostQuitMessage(0);

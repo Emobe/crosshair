@@ -1,0 +1,9 @@
+color = "#00FF00FF"
+outline_color = "#000000AA"
+outline_thickness = 1
+thickness = 2
+size = 10
+gap = 4
+dot = false
+dot_radius = 2
+shape = "cross"

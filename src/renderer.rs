@@ -7,7 +7,9 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
 
-pub unsafe fn render(hwnd: HWND, width: i32, height: i32) {
+use crate::config::Config;
+
+pub unsafe fn render(hwnd: HWND, width: i32, height: i32, cfg: &Config) {
     unsafe {
         let screen_dc = GetDC(0);
         let mem_dc = CreateCompatibleDC(screen_dc);
@@ -34,7 +36,7 @@ pub unsafe fn render(hwnd: HWND, width: i32, height: i32) {
         let pixels =
             std::slice::from_raw_parts_mut(bits as *mut u8, (width * height * 4) as usize);
 
-        crate::crosshair::draw_crosshair(pixels, width, height);
+        crate::crosshair::draw_crosshair(pixels, width, height, cfg);
 
         let old = SelectObject(mem_dc, hbmp);
 
