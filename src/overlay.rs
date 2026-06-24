@@ -94,8 +94,10 @@ pub unsafe fn run() {
             });
         }
 
+        let config_item = MenuItem::new("Config", true, None);
         let quit_item = MenuItem::new("Quit", true, None);
         let menu = Menu::new();
+        menu.append(&config_item).unwrap();
         menu.append(&quit_item).unwrap();
         let icon = Icon::from_rgba(make_icon_rgba(), 16, 16).unwrap();
         let _tray = TrayIconBuilder::new()
@@ -116,7 +118,10 @@ pub unsafe fn run() {
             }
 
             if let Ok(event) = MenuEvent::receiver().try_recv() {
-                if event.id == quit_item.id() {
+                if event.id == config_item.id() {
+                    let path = crate::config::config_path();
+                    let _ = std::process::Command::new("notepad").arg(&path).spawn();
+                } else if event.id == quit_item.id() {
                     PostQuitMessage(0);
                 }
             }
