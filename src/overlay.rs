@@ -6,6 +6,7 @@ use tray_icon::{
     Icon, TrayIconBuilder,
 };
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_NCRENDERING_POLICY, DWMNCRP_DISABLED};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, GetSystemMetrics, IDC_ARROW,
@@ -56,6 +57,14 @@ pub unsafe fn run() {
             0,
             hinstance,
             ptr::null(),
+        );
+
+        let policy = DWMNCRP_DISABLED;
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_NCRENDERING_POLICY as u32,
+            &policy as *const _ as *const _,
+            std::mem::size_of::<u32>() as u32,
         );
 
         let cfg = Arc::new(Mutex::new(Config::load()));
